@@ -88,6 +88,7 @@ func _run() -> void:
 		test_step_3_your_own_walk_waits_for_the_connection,
 		test_step_4_your_own_walk_starts_at_once,
 		test_step_4_through_a_door_on_the_bad_connection,
+		test_one_tick_sent_twice_after_a_gap,
 	]
 	for test: Callable in tests:
 		await test.call()
@@ -624,6 +625,31 @@ func test_step_4_through_a_door_on_the_bad_connection() -> void:
 	check(blocked, "without the door's own prediction (its trigger off in Lea's game, as in step 3) Lea at full speed walks into the closed door")
 	for strength: float in [1.0, 0.6, 0.45]:
 		await walk_through_a_door(strength, true)
+
+
+## A fast host draws two frames in one physics tick and sends that tick twice. After a gap these two can be the only snapshots left, and the
+## moment drawn can be exactly their tick: the other player's place is still a number.
+func test_one_tick_sent_twice_after_a_gap() -> void:
+	print("steps 2 to 4: one tick sent twice after a gap, drawn at exactly that tick: the other player's place stays a number")
+	for step: String in [STEP_2, STEP_3, STEP_4]:
+		var peers := await start_peers(step, 2)
+		seed(7)
+		var typed: Array[String] = ["Mia", "Jonas"]
+		check(await start_the_run(peers, typed), "%s: Mia hosts, Jonas joins" % step)
+		var remote := body(peers[1], 1)
+		check(await wait_for(func() -> bool: return not (remote.get("snapshot") as Array).is_empty()), "%s: a snapshot of Mia's body reached Jonas" % step)
+		# No await from here to the checks: no packet and no tick comes in between.
+		var shot := (remote.get("snapshot") as Array).duplicate()
+		(remote.get("snapshots") as Array).clear() # the gap: every older snapshot is gone
+		remote.set("snapshot", shot)
+		remote.call("_on_synchronized")
+		remote.call("_on_synchronized") # the same tick again
+		# show_the_past draws the tick `now - behind - DELAY`: with this `behind` it is the tick of the two snapshots.
+		remote.set("behind", Engine.get_physics_frames() - float(remote.get("DELAY")) * Engine.physics_ticks_per_second - shot[0])
+		remote.call("show_the_past")
+		check(remote.position.is_finite(), "%s: the place of Mia's body in Jonas's game is a number (%s)" % [step, remote.position])
+		check(is_finite(remote.rotation.y) and is_finite((remote.get_node("Body") as Node3D).rotation.y), "%s: and so are its turns" % step)
+		await stop_peers()
 
 
 ## Lea walks from 4.5 m in front of the door through it. With `predict_door` false her game's doors wait for the host, as in step 3: the
