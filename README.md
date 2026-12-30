@@ -34,6 +34,11 @@ that step. The project's main scene is the final step.
 godot --headless --path . -s res://tests/run_tests.gd
 ```
 
+## Changed since the video
+
+- `player.gd` has two new lines in `_on_synchronized()`, from step 2 on: a fast host draws two frames in one physics tick and sends that tick twice, and after a short stall the other player could vanish for a frame. The second copy is skipped now.
+- The code on screen in the video is the version without these two lines.
+
 ## Support
 
 Support the channel: https://ko-fi.com/phaix or https://github.com/sponsors/schemann
